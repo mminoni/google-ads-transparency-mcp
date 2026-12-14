@@ -45,6 +45,9 @@ _DATA_P_COPY = re.compile(
     r'data-p="%\.@\.\[1,\[&quot;(.*?)&quot;,&quot;(.*?)&quot;,&quot;(.*?)&quot;'
 )
 
+_VAST_MP4 = re.compile(r'<MediaFile[^>]*type="video/mp4"[^>]*>\s*<!\[CDATA\[(.*?)\]\]>')
+_VAST_CLICK = re.compile(r"<ClickThrough[^>]*>\s*<!\[CDATA\[(.*?)\]\]>")
+
 # Google throttles this endpoint per source IP and answers a bursty client with
 # a 429 or a redirect to /sorry/. Space requests out and back off rather than
 # hammering into a soft ban. Rotating routes exit from a new IP every request,
@@ -55,6 +58,16 @@ MAX_RETRIES = 5
 # Blocks through a rotating route mean one dirty exit IP, not a burned route —
 # retry in place this many times before advancing down the chain.
 MAX_BLOCKS_PER_ROTATING_ROUTE = 2
+
+
+def _day(stamp: Any) -> str:
+    """SearchCreatives dates come as {"1": "<epoch seconds>", "2": nanos}."""
+    try:
+        return datetime.datetime.fromtimestamp(
+            int(stamp["1"]), datetime.timezone.utc
+        ).strftime("%Y-%m-%d")
+    except (KeyError, TypeError, ValueError):
+        return ""
 
 
 class AdsTransparencyError(RuntimeError):
@@ -373,6 +386,51 @@ class GoogleAdsTransparency:
         remaining = count - len(ids)
         ids.extend(self.get_creative_ids(advertiser_id, remaining, next_token))
         return ids
+
+    def search_creatives(
+        self, advertiser_id: str, count: int = 40, active_only: bool = False
+    ) -> list[dict[str, Any]]:
+        """Creatives with their first/last shown dates, straight from SearchCreatives.
+
+        Each row: creative_id, advertiser_id, advertiser_name, format, domain,
+        first_shown, last_shown (YYYY-MM-DD, UTC) and ``active`` (shown since
+        yesterday). ``active_only`` keeps only active ones, paging until
+        ``count`` are found or the list ends. No extra request per creative.
+        """
+        cutoff = (
+            datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(days=1)
+        ).strftime("%Y-%m-%d")
+        rows: list[dict[str, Any]] = []
+        token = ""
+        while len(rows) < count:
+            req_body: dict[str, Any] = {
+                "2": 100 if active_only else min(count - len(rows), 100),
+                "3": {"12": {"1": "", "2": True}, "13": {"1": [advertiser_id]}},
+                "7": {"1": 1},
+            }
+            if token:
+                req_body["4"] = token
+            if self._use_region:
+                req_body["3"]["8"] = [self._region_num]
+            res = self._rpc("/anji/_/rpc/SearchService/SearchCreatives", req_body)
+            for ad in res.get("1", []):
+                last = _day(ad.get("7"))
+                row = {
+                    "creative_id": ad.get("2", ""),
+                    "advertiser_id": ad.get("1", advertiser_id),
+                    "advertiser_name": ad.get("12", ""),
+                    "format": {1: "text", 2: "image", 3: "video"}.get(ad.get("4"), ""),
+                    "domain": ad.get("14", ""),
+                    "first_shown": _day(ad.get("6")),
+                    "last_shown": last,
+                    "active": bool(last) and last >= cutoff,
+                }
+                if row["active"] or not active_only:
+                    rows.append(row)
+            token = res.get("2") or ""
+            if not token or not res.get("1"):
+                break
+        return rows[:count]
 
     def get_ad_detail(self, advertiser_id: str, creative_id: str) -> dict[str, Any]:
         """Get full details for a single ad creative."""
@@ -700,6 +758,16 @@ class GoogleAdsTransparency:
         if video_id:
             assets["video_id"] = video_id
             assets["video_url"] = f"https://www.youtube.com/watch?v={video_id}"
+
+        # DV360 video creatives embed a VAST document instead of a YouTube id:
+        # take the first progressive MP4 and the click-through destination.
+        if "video_url" not in assets:
+            mp4 = _VAST_MP4.search(text)
+            if mp4:
+                assets["video_url"] = mp4.group(1)
+        click = _VAST_CLICK.search(text)
+        if click and "destination_url" not in assets:
+            assets["destination_url"] = click.group(1)
         if "body" in assets and "description" not in assets:
             assets["description"] = assets.pop("body")
         assets.pop("body", None)
