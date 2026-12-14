@@ -42,3 +42,24 @@ def test_vast_video_body_yields_mp4_and_click_through():
         "video_url": "https://gcdn.2mdn.net/videoplayback?id=1&itag=18",
         "destination_url": "https://example.com/landing?utm=1",
     }
+
+
+def test_search_ad_overlay_with_only_additional_search_ad_data():
+    from google_ads_transparency_mcp.parser import decode_text_ad
+
+    # Real Naranja X search ad (AR, 2026-12): the overlay carries no headline/description
+    # pairs, only an additionalSearchAdData message with the copy nested inside.
+    overlay = (
+        "=H4sIAAAAAAAAAEWPsUoDQRgGWcvrPIj1RwoFwdM2YKGoIEFFSHNd-LK3JiuX_dfdPRF730CE2F1hmZfw3kILwf"
+        "cQQkhhOcUwzPBPZTusKpusONYjw6Bnp9U5E_Nf1f9RX1vfKtvNejcMdPdEiREdrhlSt3RHr5_Hl6p8GX6o98Xg"
+        "JF-o7E1le2cyCV0LLQ7_2gFuOZUI42BqUCfJyyuC3uOhMWhi10YkqSSiloiqWzKCMwlEMog2PBp4rqmBM1PRVg"
+        "pczL157loQWiaBYdMs97fpfeE27adCy_yw37uzjk5b1mPrYrKpWS-vAMfBXBkAAQAA"
+    )
+    url = f"https://displayads-formats.googleusercontent.com/ads/preview/content.js?overlay={overlay}"
+    assert decode_text_ad(url) == {
+        "headline": "Cobrá con Naranja X - Pagos en el acto",
+        "description": (
+            "La app que usás todos los días ahora te sirve para tu negocio. Empezá a cobrar con NX"
+        ),
+        "destination_url": "app.naranjax.com/",
+    }

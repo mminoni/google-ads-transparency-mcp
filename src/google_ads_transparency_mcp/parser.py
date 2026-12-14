@@ -48,7 +48,10 @@ def _decode_overlay(url: str) -> dict[str, str] | None:
             return None
         blob = values[0].lstrip("=")
         packed = base64.urlsafe_b64decode(blob + "=" * (-len(blob) % 4))
-        fields = _overlay_fields(gzip.decompress(packed))
+        overlay = gzip.decompress(packed)
+        fields = _overlay_fields(overlay)
+        if not (fields.get("headline") or fields.get("description")):
+            fields.update(_search_ad_copy(overlay))
     except Exception:
         return None
 
@@ -119,6 +122,30 @@ def _overlay_fields(data: bytes) -> dict[str, str]:
         if name:
             out[name] = text
     return out
+
+
+# additionalSearchAdData -> 2 -> 4 -> 43 -> 2 -> 1 holds {1: headline, 2: description, 5: visurl}.
+_SEARCH_AD_COPY_PATH = (2, 4, 43, 2, 1)
+
+
+def _search_ad_copy(data: bytes) -> dict[str, str]:
+    """Copy of search ads whose overlay only carries an `additionalSearchAdData` entry."""
+    for field, wire, value in _iter_fields(data):
+        if field != 9 or wire != 2:
+            continue
+        entry = dict((f, v) for f, w, v in _iter_fields(value) if w == 2)
+        if entry.get(1) != b"additionalSearchAdData":
+            continue
+        node = value
+        for step in _SEARCH_AD_COPY_PATH:
+            node = next((v for f, w, v in _iter_fields(node) if f == step and w == 2), b"")
+        leaves = {f: v.decode("utf-8", "replace") for f, w, v in _iter_fields(node) if w == 2}
+        return {
+            "headline": leaves.get(1, ""),
+            "description": leaves.get(2, ""),
+            "visurl": leaves.get(5, ""),
+        }
+    return {}
 
 
 def _extract_ad_param(url: str) -> str | None:
