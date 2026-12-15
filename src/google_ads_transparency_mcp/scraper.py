@@ -60,6 +60,10 @@ MAX_RETRIES = 5
 MAX_BLOCKS_PER_ROTATING_ROUTE = 2
 
 
+# Region number (as in REGIONS[code]["1"]) -> ISO code, to name where a creative ran.
+_REGION_CODES = {info["1"]: code for code, info in REGIONS.items()}
+
+
 def _day(stamp: Any) -> str:
     """SearchCreatives dates come as {"1": "<epoch seconds>", "2": nanos}."""
     try:
@@ -177,6 +181,8 @@ class GoogleAdsTransparency:
         return False
 
     def _get_cookies(self) -> None:
+        # Same host as the RPCs, so it counts against the same per-IP limit.
+        self._throttle()
         try:
             resp = self.session.get(BASE_URL, params={"region": self._region})
         except requests.exceptions.RequestException as exc:
@@ -446,6 +452,7 @@ class GoogleAdsTransparency:
                 "creative_id": creative_id,
                 "format": "unknown",
                 "last_shown": "",
+                "regions": [],
                 "content": {},
             }
 
@@ -501,6 +508,12 @@ class GoogleAdsTransparency:
             "creative_id": creative_id,
             "format": format_name,
             "last_shown": last_shown,
+            # ISO codes of the regions the creative was shown in (field 17).
+            "regions": [
+                _REGION_CODES[r["1"]]
+                for r in ad.get("17") or []
+                if isinstance(r, dict) and r.get("1") in _REGION_CODES
+            ],
             "content": content,
         }
 

@@ -103,3 +103,16 @@ def test_live_compare_and_summary():
     assert rows[0]["status"] in ("ok", "blocked")
     out = c.summarize_advertiser("nike.com", sample=3)
     assert out["status"] in ("ok", "absent")
+
+
+def test_ad_detail_names_the_regions_it_ran_in():
+    c = GoogleAdsTransparency.__new__(GoogleAdsTransparency)
+    c._rpc = lambda path, body, authuser="": {"1": {
+        "8": 2,
+        "4": {"1": "1797280350"},
+        "5": [{"3": {"2": '<img src="https://tpc.googlesyndication.com/simgad/1">'}}],
+        "17": [{"1": 2032, "5": 20261214}, {"1": 2076}, {"1": 999999}],
+    }}
+    detail = c.get_ad_detail("AR1", "CR1")
+    assert detail["regions"] == ["AR", "BR"]
+    assert detail["content"]["image_url"] == "https://tpc.googlesyndication.com/simgad/1"
