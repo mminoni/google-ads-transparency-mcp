@@ -148,6 +148,7 @@ def test_max_retries_one_gives_up_at_the_first_block():
     c = GoogleAdsTransparency.__new__(GoogleAdsTransparency)
     c._routes, c._route_idx = [("direct", "")], 0
     c._min_interval, c._max_retries, c._last_request = 0, 1, 0.0
+    c._rotate_every, c._session_requests = 0, 0
     c.session = type("S", (), {"post": lambda self, *a, **k: posts.append(1) or Blocked()})()
     with pytest.raises(AdsTransparencyBlocked):
         c.search_suggestions("x")
@@ -175,3 +176,36 @@ def test_search_creatives_by_domain_names_each_advertiser_and_preview():
     assert rows[0]["preview"] == "https://tpc.googlesyndication.com/archive/simgad/9"
     assert c.preview_content(rows[0]["preview"], rows[0]["format"]) == (
         "image", {"image_url": "https://tpc.googlesyndication.com/archive/simgad/9"})
+
+
+def test_rotate_every_retries_a_block_from_a_new_exit_and_rotates_on_schedule():
+    class Resp:
+        def __init__(self, code):
+            self.status_code, self.url, self.history, self.headers = code, "https://x/rpc", [], {}
+            self.text = "" if code == 429 else '{"1": []}'
+
+        def json(self):
+            return {"1": []}
+
+    answers = [429, 200, 200, 200]
+    sessions = []
+    c = GoogleAdsTransparency.__new__(GoogleAdsTransparency)
+    c._routes, c._route_idx = [("explicit", {"https": "https://proxy"})], 0
+    c._min_interval, c._max_retries, c._last_request = 0, 1, 0.0
+    c._rotate_every, c._session_requests = 2, 0
+    c._region = "anywhere"
+
+    def fresh():
+        sessions.append(1)
+        c.session = type("S", (), {"post": lambda self, *a, **k: Resp(answers.pop(0))})()
+
+    c._fresh_session = fresh
+    c._get_cookies = lambda: c._throttle()
+    fresh()
+    c.search_suggestions("a")  # 429, then a new exit answers
+    assert len(sessions) == 2
+    # The cookies count: after them and "a" the session is spent, so "b" opens a new one.
+    c.search_suggestions("b")
+    assert len(sessions) == 3
+    c.search_suggestions("c")
+    assert len(sessions) == 4 and not answers

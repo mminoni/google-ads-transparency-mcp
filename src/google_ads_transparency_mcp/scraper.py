@@ -96,6 +96,7 @@ class GoogleAdsTransparency:
         proxy: dict[str, str] | None = None,
         min_interval: float = MIN_REQUEST_INTERVAL,
         max_retries: int = MAX_RETRIES,
+        rotate_every: int = 0,
     ):
         # An explicit proxy pins a single route; otherwise walk the config
         # chain (residential -> direct -> tunnel), advancing when a route is
@@ -111,6 +112,11 @@ class GoogleAdsTransparency:
         self._min_interval = min_interval
         # 1 = give up at the first block instead of backing off into it.
         self._max_retries = max_retries
+        # Through a proxy that picks a new exit IP per connection: open a new session (and
+        # cookies) every `rotate_every` requests, and at once on a block or a failed tunnel,
+        # retrying that request from the new exit. 0 keeps one session.
+        self._rotate_every = rotate_every
+        self._session_requests = 0
         self._last_request = 0.0
         self._region = region
         self._region_num = 0
@@ -127,7 +133,9 @@ class GoogleAdsTransparency:
         try:
             self._get_cookies()
         except AdsTransparencyError:
-            if not self._next_egress():
+            if self._rotate_every:
+                self._new_exit()  # another exit of the same proxy
+            elif not self._next_egress():
                 raise
 
     # --- Egress routes ---
@@ -215,6 +223,7 @@ class GoogleAdsTransparency:
         if wait > 0:
             time.sleep(wait)
         self._last_request = time.monotonic()
+        self._session_requests += 1
 
     @staticmethod
     def _is_blocked(resp: requests.Response) -> bool:
@@ -236,7 +245,29 @@ class GoogleAdsTransparency:
             "through another IP."
         )
 
+    def _new_exit(self) -> None:
+        """A new session on the same route: a new connection, so a new exit IP, and its cookies."""
+        last = self._last_request
+        self._fresh_session()
+        self._last_request = last  # the pacing spans sessions
+        self._session_requests = 0
+        self._get_cookies()
+
     def _rpc(
+        self, path: str, req_body: dict[str, Any], authuser: str = ""
+    ) -> dict[str, Any]:
+        if not self._rotate_every:
+            return self._rpc_on_route(path, req_body, authuser)
+        if self._session_requests >= self._rotate_every:
+            self._new_exit()
+        try:
+            return self._rpc_on_route(path, req_body, authuser)
+        except AdsTransparencyError:
+            # Blocked or a failed tunnel: the next connection exits elsewhere.
+            self._new_exit()
+            return self._rpc_on_route(path, req_body, authuser)
+
+    def _rpc_on_route(
         self, path: str, req_body: dict[str, Any], authuser: str = ""
     ) -> dict[str, Any]:
         """POST one RPC and return decoded JSON, riding out blocks and dead routes.

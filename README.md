@@ -199,6 +199,11 @@ never logged. A proxy pinned by the variable is not treated as rotating, so the
 `min_interval` pacing still applies; pass `max_retries=1` to stop at the first
 block instead of backing off into it.
 
+A proxy that picks a new exit IP per connection keeps one IP for as long as a
+session's connection lives. Pass `rotate_every=n` to open a new session (and
+its cookies) every `n` requests, and at once when a request is blocked or its
+tunnel fails, retrying that request from the new exit.
+
 Because an unset variable auto-detects, no MCP client registration needs to
 know about any of this, and nothing breaks when none of it is set up.
 
