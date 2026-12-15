@@ -66,7 +66,10 @@ def test_search_ad_overlay_with_only_additional_search_ad_data():
 
 
 def test_video_videoId_is_the_youtube_id():
-    body = r"\x27headline\x27: \x27La mejor velocidad\x27,\x27video_videoId\x27: \x27qUY_kjOjMDg\x27,"
+    body = (
+        r"\x27headline\x27: \x27La mejor velocidad\x27,"
+        r"\x27video_videoId\x27: \x27qUY_kjOjMDg\x27,"
+    )
     assets = parse(body)
     assert assets["video_url"] == "https://www.youtube.com/watch?v=qUY_kjOjMDg"
     assert assets["headline"] == "La mejor velocidad"
