@@ -94,8 +94,9 @@ class AdsTransparencyBlocked(AdsTransparencyError):
 
 # Fresh connections tried when opening a new exit before giving up.
 NEW_EXIT_ATTEMPTS = 3
-# (connect, read) seconds. A dead proxy tunnel otherwise hangs ~50 s before its 504.
-REQUEST_TIMEOUT = (10, 30)
+# (connect, read) seconds. A dead proxy tunnel otherwise hangs ~50 s before its 504; a live one
+# can take 5-28 s to open, so connect gets 30.
+REQUEST_TIMEOUT = (30, 30)
 
 
 class GoogleAdsTransparency:
