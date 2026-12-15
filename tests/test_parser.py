@@ -16,6 +16,21 @@ def test_text_ad_copy_from_renderer_body():
     }
 
 
+def test_text_ad_copy_from_af_data_service_requests():
+    # Real Creatify text ad (2026-12): the copy sits in AF_dataServiceRequests, ordered
+    # headline, display URL, description, with JSON escapes inside the JS string.
+    body = (
+        r"var AF_dataServiceRequests \x3d {\x27ds:0\x27 : {id:\x27xFkH7c\x27,request:[[{\x22361903925\x22:"
+        r"[null,null,null,null,null,null,null,\x22Reels Instagram en 60 s\x22,\x22www.creatify.ai/\x22,"
+        r"\x22Créez des Reels Instagram en moins de 60 s depuis l\\u0026#39;URL de votre produit.\x22,null"
+    )
+    assert parse(body) == {
+        "headline": "Reels Instagram en 60 s",
+        "description": "Créez des Reels Instagram en moins de 60 s depuis l'URL de votre produit.",
+        "destination_url": "www.creatify.ai/",
+    }
+
+
 def test_video_renderer_body_still_parses():
     body = "var t = {'video_id': 'abc123', 'headline': 'Just Do It', 'button_label': 'Shop'};"
     out = parse(body)
