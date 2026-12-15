@@ -87,6 +87,10 @@ class AdsTransparencyBlocked(AdsTransparencyError):
     """
 
 
+# Fresh connections tried when opening a new exit before giving up.
+NEW_EXIT_ATTEMPTS = 3
+
+
 class GoogleAdsTransparency:
     """Client for the Google Ads Transparency Center."""
 
@@ -247,11 +251,18 @@ class GoogleAdsTransparency:
 
     def _new_exit(self) -> None:
         """A new session on the same route: a new connection, so a new exit IP, and its cookies."""
-        last = self._last_request
-        self._fresh_session()
-        self._last_request = last  # the pacing spans sessions
-        self._session_requests = 0
-        self._get_cookies()
+        for attempt in range(NEW_EXIT_ATTEMPTS):
+            last = self._last_request
+            self._fresh_session()
+            self._last_request = last  # the pacing spans sessions
+            self._session_requests = 0
+            try:
+                self._get_cookies()
+                return
+            except AdsTransparencyError:
+                # A dead tunnel or a blocked exit: the next connection exits elsewhere.
+                if attempt == NEW_EXIT_ATTEMPTS - 1:
+                    raise
 
     def _rpc(
         self, path: str, req_body: dict[str, Any], authuser: str = ""
