@@ -208,12 +208,16 @@ class GoogleAdsTransparency:
         # Same host as the RPCs, so it counts against the same per-IP limit.
         self._throttle()
         try:
-            resp = self.session.get(BASE_URL, params={"region": self._region})
+            # Only the cookies matter, and the page weighs ~2.6 MB (10 s through a slow
+            # proxy): read just its start, enough for the block check.
+            resp = self.session.get(BASE_URL, params={"region": self._region}, stream=True)
+            head = next(resp.iter_content(4000), b"").decode("utf-8", "replace")
+            resp.close()
         except requests.exceptions.RequestException as exc:
             raise AdsTransparencyError(
                 self._scrub(f"Could not reach {BASE_URL}{self._route_hint()}: {exc}")
             ) from exc
-        self._raise_if_blocked(resp)
+        self._raise_if_blocked(resp, head)
 
     def refresh_session(self, proxy: dict[str, str] | None = None) -> None:
         """Refresh session cookies, optionally pinning a new proxy."""
@@ -239,17 +243,17 @@ class GoogleAdsTransparency:
         self._session_requests += 1
 
     @staticmethod
-    def _is_blocked(resp: requests.Response) -> bool:
+    def _is_blocked(resp: requests.Response, head: str | None = None) -> bool:
         if resp.status_code == 429:
             return True
         if "/sorry/" in resp.url:
             return True
         if any("/sorry/" in r.headers.get("location", "") for r in resp.history):
             return True
-        return "recaptcha" in resp.text[:4000].lower()
+        return "recaptcha" in (resp.text[:4000] if head is None else head).lower()
 
-    def _raise_if_blocked(self, resp: requests.Response) -> None:
-        if not self._is_blocked(resp):
+    def _raise_if_blocked(self, resp: requests.Response, head: str | None = None) -> None:
+        if not self._is_blocked(resp, head):
             return
         raise AdsTransparencyBlocked(
             f"Google is blocking this source IP{self._route_hint()} (HTTP "
