@@ -138,6 +138,10 @@ class GoogleAdsTransparency:
                 )
             self._region_num = REGIONS[region]["1"]
 
+        # Previews come from googleusercontent/googlesyndication, not the Transparency
+        # Center: a caller may route them through another session (direct, say) than
+        # the RPCs. None = the RPC session.
+        self.preview_session: requests.Session | None = None
         self._fresh_session()
         try:
             self._get_cookies()
@@ -758,6 +762,10 @@ class GoogleAdsTransparency:
 
     # --- Creative asset resolution ---
 
+    @property
+    def _previews(self) -> requests.Session:
+        return self.preview_session or self.session
+
     def _resolve_preview(self, link: str) -> dict[str, str]:
         """Pull real asset URLs and copy out of a content.js creative preview.
 
@@ -769,7 +777,7 @@ class GoogleAdsTransparency:
         if "content.js" not in link:
             return {}
         try:
-            body = self.session.get(link, timeout=20).text
+            body = self._previews.get(link, timeout=20).text
         except requests.RequestException:
             return {}
 
@@ -785,7 +793,7 @@ class GoogleAdsTransparency:
     def _text_copy_from_renderer(self, link: str) -> dict[str, str]:
         """Copy for a text ad whose preview is a content.js renderer, not an overlay."""
         try:
-            body = self.session.get(link, timeout=20).text
+            body = self._previews.get(link, timeout=20).text
         except requests.RequestException:
             return {}
         parsed = self._parse_preview_body(body)
@@ -805,7 +813,7 @@ class GoogleAdsTransparency:
         for form in ("simgad", "archive/simgad"):
             url = f"https://tpc.googlesyndication.com/{form}/{simgad_id}"
             try:
-                resp = self.session.head(url, timeout=15, allow_redirects=True)
+                resp = self._previews.head(url, timeout=15, allow_redirects=True)
             except requests.RequestException:
                 continue
             if resp.status_code == 200:
@@ -922,8 +930,8 @@ class GoogleAdsTransparency:
         if "displayads" not in link:
             return link
         try:
-            # Through the session, so a configured proxy covers this request too.
-            resp = self.session.post(link, timeout=10)
+            # Through the preview session, so a configured proxy covers this request too.
+            resp = self._previews.post(link, timeout=10)
             txt = next(x for x in resp.text.split("CDATA[") if "googlevideo.com" in x)
             url = str(txt.split("]")[0]).encode("utf-8").decode("unicode_escape")
             url = url.encode("utf-8").decode("unicode_escape").strip()

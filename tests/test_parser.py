@@ -88,3 +88,20 @@ def test_video_videoId_is_the_youtube_id():
     assets = parse(body)
     assert assets["video_url"] == "https://www.youtube.com/watch?v=qUY_kjOjMDg"
     assert assets["headline"] == "La mejor velocidad"
+
+
+def test_previews_go_through_the_preview_session():
+    class Session:
+        def __init__(self, body: str = ""):
+            self.body, self.urls = body, []
+
+        def get(self, url: str, timeout: float):
+            self.urls.append(url)
+            return type("Resp", (), {"text": self.body})()
+
+    c = GoogleAdsTransparency.__new__(GoogleAdsTransparency)
+    c.session = Session()
+    c.preview_session = Session("var t = {'headline': 'Hola'};")
+    link = "https://displayads-formats.googleusercontent.com/ads/preview/content.js?x=1"
+    assert c.preview_content(link, "text") == ("text", {"preview_url": link, "headline": "Hola"})
+    assert c.preview_session.urls == [link] and c.session.urls == []
