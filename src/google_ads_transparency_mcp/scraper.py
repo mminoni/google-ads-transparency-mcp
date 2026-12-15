@@ -44,6 +44,11 @@ BASE_URL = "https://adstransparency.google.com"
 _DATA_P_COPY = re.compile(
     r'data-p="%\.@\.\[1,\[&quot;(.*?)&quot;,&quot;(.*?)&quot;,&quot;(.*?)&quot;'
 )
+# The current renderer: AF_dataServiceRequests carries {"361903925": [null, ..., headline,
+# display URL, description, ...]}, its strings JSON-escaped (\u0026#39; for an apostrophe).
+_SEARCH_AD_COPY = re.compile(
+    r'"361903925":\[(?:null,)*"((?:[^"\\]|\\.)*)","((?:[^"\\]|\\.)*)","((?:[^"\\]|\\.)*)"'
+)
 
 _VAST_MP4 = re.compile(r'<MediaFile[^>]*type="video/mp4"[^>]*>\s*<!\[CDATA\[(.*?)\]\]>')
 _VAST_CLICK = re.compile(r"<ClickThrough[^>]*>\s*<!\[CDATA\[(.*?)\]\]>")
@@ -577,8 +582,10 @@ class GoogleAdsTransparency:
             content.update(resolved)
             if "video_url" not in resolved:
                 # Older creatives expose the stream directly instead of a YouTube id.
+                # No stream found: no video_url, rather than the renderer link itself.
                 fallback = self._resolve_video_url(link)
-                content["video_url"] = fallback if fallback != link else link
+                if fallback != link:
+                    content["video_url"] = fallback
         else:
             content["preview_url"] = link
         return format_name, content
@@ -823,13 +830,27 @@ class GoogleAdsTransparency:
                 assets["description"] = description
             if visurl:
                 assets["destination_url"] = visurl
+        copy = _SEARCH_AD_COPY.search(text)
+        if copy and "headline" not in assets:
+            headline, visurl, description = (
+                html.unescape(re.sub(r"\\+u([0-9a-fA-F]{4})", lambda m: chr(int(m.group(1), 16)), g))
+                for g in copy.groups()
+            )
+            assets.update(
+                {k: v for k, v in (
+                    ("headline", headline), ("description", description), ("destination_url", visurl)
+                ) if v}
+            )
 
         image = re.search(r"simgad/(\d+)", text)
         if image:
             assets["simgad_id"] = image.group(1)
 
         wanted = {"video_id", "headline", "description", "body", "button_label"}
-        for key, value in re.findall(r"'([a-z_]+)':\s*'([^']*)'", text):
+        # Newer video renderers name the YouTube id `video_videoId`.
+        aliases = {"video_videoId": "video_id"}
+        for key, value in re.findall(r"'([A-Za-z_]+)':\s*'([^']*)'", text):
+            key = aliases.get(key, key)
             if key in wanted and value and key not in assets:
                 assets[key] = value
 
@@ -905,6 +926,8 @@ class GoogleAdsTransparency:
             resp = self.session.post(link, timeout=10)
             txt = next(x for x in resp.text.split("CDATA[") if "googlevideo.com" in x)
             url = str(txt.split("]")[0]).encode("utf-8").decode("unicode_escape")
-            return url.encode("utf-8").decode("unicode_escape")
+            url = url.encode("utf-8").decode("unicode_escape").strip()
+            # The split can land on renderer code instead of the CDATA url.
+            return url if re.match(r"https://[^\s\"']*googlevideo\.com/\S+$", url) else link
         except Exception:
             return link
