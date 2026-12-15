@@ -164,6 +164,17 @@ class GoogleAdsTransparency:
             elif not self._next_egress():
                 raise
 
+    @classmethod
+    def for_previews(cls, session: requests.Session) -> GoogleAdsTransparency:
+        """A client that only reads previews (content.js, simgad) through `session`.
+
+        It never opens the Transparency Center: for a caller that lists creatives some other
+        way (the public page through a scraping service) while the RPC route is blocked.
+        """
+        client = cls.__new__(cls)
+        client.preview_session = session
+        return client
+
     # --- Egress routes ---
 
     @property

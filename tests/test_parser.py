@@ -1,3 +1,5 @@
+from unittest import mock
+
 from google_ads_transparency_mcp.scraper import GoogleAdsTransparency
 
 parse = GoogleAdsTransparency._parse_preview_body
@@ -135,3 +137,12 @@ def test_previews_go_through_the_preview_session():
     link = "https://displayads-formats.googleusercontent.com/ads/preview/content.js?x=1"
     assert c.preview_content(link, "text") == ("text", {"preview_url": link, "headline": "Hola"})
     assert c.preview_session.urls == [link] and c.session.urls == []
+
+
+def test_a_previews_only_client_never_opens_the_transparency_center():
+    session = mock.Mock()
+    session.get.return_value.text = r"\x27video_videoId\x27: \x27qUY_kjOjMDg\x27,"
+    client = GoogleAdsTransparency.for_previews(session)
+    fmt, content = client.preview_content("https://x/ads/preview/content.js?a=1", "video")
+    assert (fmt, content["video_url"]) == ("video", "https://www.youtube.com/watch?v=qUY_kjOjMDg")
+    session.post.assert_not_called()
