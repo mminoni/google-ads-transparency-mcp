@@ -116,3 +116,21 @@ def test_ad_detail_names_the_regions_it_ran_in():
     detail = c.get_ad_detail("AR1", "CR1")
     assert detail["regions"] == ["AR", "BR"]
     assert detail["content"]["image_url"] == "https://tpc.googlesyndication.com/simgad/1"
+
+
+def test_active_only_stops_paging_at_the_first_inactive_creative():
+    import time as _time
+
+    now = int(_time.time())
+    pages = [
+        {"1": [{"2": "CR1", "7": {"1": str(now)}}, {"2": "CR2", "7": {"1": str(now - 9 * 86400)}}],
+         "2": "next"},
+        {"1": [{"2": "CR3", "7": {"1": str(now)}}], "2": "more"},
+    ]
+    calls = []
+    c = GoogleAdsTransparency.__new__(GoogleAdsTransparency)
+    c._use_region = False
+    c._rpc = lambda path, body: calls.append(body) or pages[len(calls) - 1]
+    rows = c.search_creatives("AR1", 10, active_only=True)
+    assert [r["creative_id"] for r in rows] == ["CR1"]
+    assert len(calls) == 1

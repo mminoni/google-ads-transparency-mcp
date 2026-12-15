@@ -419,6 +419,7 @@ class GoogleAdsTransparency:
             if self._use_region:
                 req_body["3"]["8"] = [self._region_num]
             res = self._rpc("/anji/_/rpc/SearchService/SearchCreatives", req_body)
+            before = len(rows)
             for ad in res.get("1", []):
                 last = _day(ad.get("7"))
                 row = {
@@ -434,7 +435,10 @@ class GoogleAdsTransparency:
                 if row["active"] or not active_only:
                     rows.append(row)
             token = res.get("2") or ""
-            if not token or not res.get("1"):
+            # Rows come newest last-shown first: past the first inactive one there
+            # are no more active ones, so stop paging instead of walking the archive.
+            ended = active_only and len(rows) < len(res.get("1", [])) + before
+            if not token or not res.get("1") or ended:
                 break
         return rows[:count]
 
