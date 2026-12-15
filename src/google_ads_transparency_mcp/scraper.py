@@ -397,7 +397,8 @@ class GoogleAdsTransparency:
         return ids
 
     def search_creatives(
-        self, advertiser_id: str, count: int = 40, active_only: bool = False
+        self, advertiser_id: str = "", count: int = 40, active_only: bool = False,
+        domain: str = "",
     ) -> list[dict[str, Any]]:
         """Creatives with their first/last shown dates, straight from SearchCreatives.
 
@@ -405,6 +406,11 @@ class GoogleAdsTransparency:
         first_shown, last_shown (YYYY-MM-DD, UTC) and ``active`` (shown since
         yesterday). ``active_only`` keeps only active ones, paging until
         ``count`` are found or the list ends. No extra request per creative.
+        ``domain`` instead of ``advertiser_id`` lists the creatives that lead to
+        that domain, whoever runs them (each row names its advertiser). Each row
+        also carries ``preview``, the creative's preview link, which
+        :meth:`preview_content` turns into its copy and media without another
+        request to the Transparency Center.
         """
         cutoff = (
             datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(days=1)
@@ -417,6 +423,10 @@ class GoogleAdsTransparency:
                 "3": {"12": {"1": "", "2": True}, "13": {"1": [advertiser_id]}},
                 "7": {"1": 1},
             }
+            if domain:
+                # Domain search puts the domain in both field "1" and "3.12.1".
+                req_body["1"] = domain
+                req_body["3"] = {"12": {"1": domain}}
             if token:
                 req_body["4"] = token
             if self._use_region:
@@ -434,6 +444,7 @@ class GoogleAdsTransparency:
                     "first_shown": _day(ad.get("6")),
                     "last_shown": last,
                     "active": bool(last) and last >= cutoff,
+                    "preview": self._extract_ad_link({"5": [ad.get("3") or {}]}),
                 }
                 if row["active"] or not active_only:
                     rows.append(row)
@@ -479,8 +490,27 @@ class GoogleAdsTransparency:
 
         # Extract ad link
         link = self._extract_ad_link(ad)
+        format_name, content = self.preview_content(link, format_name)
 
-        # Build content based on format
+        return {
+            "advertiser_id": advertiser_id,
+            "creative_id": creative_id,
+            "format": format_name,
+            "last_shown": last_shown,
+            # ISO codes of the regions the creative was shown in (field 17).
+            "regions": [
+                _REGION_CODES[r["1"]]
+                for r in ad.get("17") or []
+                if isinstance(r, dict) and r.get("1") in _REGION_CODES
+            ],
+            "content": content,
+        }
+
+    def preview_content(self, link: str, format_name: str) -> tuple[str, dict[str, str]]:
+        """(format, content) of a creative from its preview link: copy, image, video, destination.
+
+        Reads the preview renderer, never the Transparency Center RPCs.
+        """
         content: dict[str, str] = {}
         is_image_link = any(
             x in link for x in ["simgad", ".png", ".jpg", ".gif", "googlesyndication.com"]
@@ -509,20 +539,7 @@ class GoogleAdsTransparency:
                 content["video_url"] = fallback if fallback != link else link
         else:
             content["preview_url"] = link
-
-        return {
-            "advertiser_id": advertiser_id,
-            "creative_id": creative_id,
-            "format": format_name,
-            "last_shown": last_shown,
-            # ISO codes of the regions the creative was shown in (field 17).
-            "regions": [
-                _REGION_CODES[r["1"]]
-                for r in ad.get("17") or []
-                if isinstance(r, dict) and r.get("1") in _REGION_CODES
-            ],
-            "content": content,
-        }
+        return format_name, content
 
     def get_ads(
         self, advertiser_name: str, count: int = 10

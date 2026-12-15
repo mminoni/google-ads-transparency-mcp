@@ -152,3 +152,26 @@ def test_max_retries_one_gives_up_at_the_first_block():
     with pytest.raises(AdsTransparencyBlocked):
         c.search_suggestions("x")
     assert len(posts) == 1
+
+
+def test_search_creatives_by_domain_names_each_advertiser_and_preview():
+    import time as _time
+
+    now = str(int(_time.time()))
+    bodies = []
+    c = GoogleAdsTransparency.__new__(GoogleAdsTransparency)
+    c._use_region = False
+    img = '<img src="https://tpc.googlesyndication.com/archive/simgad/9" height="1">'
+    js = "https://displayads-formats.googleusercontent.com/ads/preview/content.js?x=1"
+    c._rpc = lambda path, body: bodies.append(body) or {"1": [
+        {"1": "AR1", "2": "CR1", "4": 2, "7": {"1": now}, "12": "Fravega SACI",
+         "3": {"3": {"2": img}}},
+        {"1": "AR2", "2": "CR2", "4": 1, "7": {"1": now}, "12": "Otro", "3": {"1": {"4": js}}},
+    ]}
+    rows = c.search_creatives(domain="fravega.com", count=2)
+    assert bodies[0]["1"] == "fravega.com" and bodies[0]["3"] == {"12": {"1": "fravega.com"}}
+    names = [(r["advertiser_id"], r["advertiser_name"]) for r in rows]
+    assert names == [("AR1", "Fravega SACI"), ("AR2", "Otro")]
+    assert rows[0]["preview"] == "https://tpc.googlesyndication.com/archive/simgad/9"
+    assert c.preview_content(rows[0]["preview"], rows[0]["format"]) == (
+        "image", {"image_url": "https://tpc.googlesyndication.com/archive/simgad/9"})
