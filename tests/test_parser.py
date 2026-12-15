@@ -90,6 +90,12 @@ def test_video_videoId_is_the_youtube_id():
     assert assets["headline"] == "La mejor velocidad"
 
 
+def test_video_id_from_the_youtube_thumbnail_when_unnamed():
+    # Real Epic Games video (2026-12): no videoId key, only the poster at i.ytimg.com/vi/<id>/.
+    body = r"background-image:url(\x27https://i.ytimg.com/vi/R8_r8y9aMs8/hqdefault.jpg\x27)"
+    assert parse(body)["video_url"] == "https://www.youtube.com/watch?v=R8_r8y9aMs8"
+
+
 def test_catalog_renderer_yields_product_image_and_name():
     # Real Razer catalog ad (2026-12, itemIds= preview): photo as a CSS background, then the logo.
     body = (

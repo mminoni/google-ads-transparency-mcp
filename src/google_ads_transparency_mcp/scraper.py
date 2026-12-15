@@ -56,6 +56,8 @@ _SEARCH_AD_COPY = re.compile(
 _CATALOG_IMAGE = re.compile(r"background-image:url\((https://encrypted-tbn\d\.gstatic\.com/images\?q=tbn:[\w-]+)\)")
 _CATALOG_NAME = re.compile(r'class="[^"]*product-name[^"]*"><span[^>]*>(.*?)</span>')
 
+_YOUTUBE_ID = re.compile(r"(?:ytimg\.com/vi(?:_webp)?|youtube(?:-nocookie)?\.com/embed)/([\w-]{11})")
+
 _VAST_MP4 = re.compile(r'<MediaFile[^>]*type="video/mp4"[^>]*>\s*<!\[CDATA\[(.*?)\]\]>')
 _VAST_CLICK = re.compile(r"<ClickThrough[^>]*>\s*<!\[CDATA\[(.*?)\]\]>")
 
@@ -886,6 +888,11 @@ class GoogleAdsTransparency:
                 assets[key] = value
 
         video_id = assets.pop("video_id", "")
+        if not video_id:
+            # Some video renderers name no id, only the YouTube thumbnail (i.ytimg.com/vi/<id>/…)
+            # or the embed: the id is in the path.
+            seen = _YOUTUBE_ID.search(text)
+            video_id = seen.group(1) if seen else ""
         if video_id:
             assets["video_id"] = video_id
             assets["video_url"] = f"https://www.youtube.com/watch?v={video_id}"
