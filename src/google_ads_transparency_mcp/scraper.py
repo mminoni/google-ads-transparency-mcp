@@ -95,6 +95,7 @@ class GoogleAdsTransparency:
         region: str = "anywhere",
         proxy: dict[str, str] | None = None,
         min_interval: float = MIN_REQUEST_INTERVAL,
+        max_retries: int = MAX_RETRIES,
     ):
         # An explicit proxy pins a single route; otherwise walk the config
         # chain (residential -> direct -> tunnel), advancing when a route is
@@ -108,6 +109,8 @@ class GoogleAdsTransparency:
         self._route_idx = 0
 
         self._min_interval = min_interval
+        # 1 = give up at the first block instead of backing off into it.
+        self._max_retries = max_retries
         self._last_request = 0.0
         self._region = region
         self._region_num = 0
@@ -245,8 +248,8 @@ class GoogleAdsTransparency:
         """
         data = {"f.req": json.dumps(req_body)}
         blocked_on_route = 0
-        for attempt in range(MAX_RETRIES):
-            last_attempt = attempt == MAX_RETRIES - 1
+        for attempt in range(self._max_retries):
+            last_attempt = attempt == self._max_retries - 1
             self._throttle()
             try:
                 resp = self.session.post(
@@ -290,7 +293,7 @@ class GoogleAdsTransparency:
                     f"body: {resp.text[:200]!r}"
                 ) from exc
         raise AdsTransparencyBlocked(
-            f"{path} stayed blocked after {MAX_RETRIES} tries across every route."
+            f"{path} stayed blocked after {self._max_retries} tries across every route."
         )
 
     # --- Search endpoints ---

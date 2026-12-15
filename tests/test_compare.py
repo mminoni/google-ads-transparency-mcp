@@ -134,3 +134,21 @@ def test_active_only_stops_paging_at_the_first_inactive_creative():
     rows = c.search_creatives("AR1", 10, active_only=True)
     assert [r["creative_id"] for r in rows] == ["CR1"]
     assert len(calls) == 1
+
+
+def test_max_retries_one_gives_up_at_the_first_block():
+    class Blocked:
+        status_code = 429
+        url = "https://adstransparency.google.com/anji/_/rpc/SearchService/SearchSuggestions"
+        history = []
+        headers = {}
+        text = ""
+
+    posts = []
+    c = GoogleAdsTransparency.__new__(GoogleAdsTransparency)
+    c._routes, c._route_idx = [("direct", "")], 0
+    c._min_interval, c._max_retries, c._last_request = 0, 1, 0.0
+    c.session = type("S", (), {"post": lambda self, *a, **k: posts.append(1) or Blocked()})()
+    with pytest.raises(AdsTransparencyBlocked):
+        c.search_suggestions("x")
+    assert len(posts) == 1
