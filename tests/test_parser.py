@@ -111,6 +111,15 @@ def test_catalog_renderer_yields_product_image_and_name():
     }
 
 
+def test_shopping_renderer_yields_the_product_photo():
+    # Real Easy shopping ad (2026-12): the photo is an <img>; the escaped copy in the data comes first.
+    body = (
+        r'"https://encrypted-tbn1.gstatic.com/shopping?q\\u003dtbn:ANd9GcTLux&quot;'
+        r'<div class="P8tFFc"><img class="u07Ndb" src="https://encrypted-tbn1.gstatic.com/shopping?q=tbn:ANd9GcTLux" alt=""/>'
+    )
+    assert parse(body) == {"image_url": "https://encrypted-tbn1.gstatic.com/shopping?q=tbn:ANd9GcTLux"}
+
+
 def test_previews_go_through_the_preview_session():
     class Session:
         def __init__(self, body: str = ""):

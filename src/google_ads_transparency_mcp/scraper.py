@@ -50,10 +50,12 @@ _SEARCH_AD_COPY = re.compile(
     r'"361903925":\[(?:null,)*"((?:[^"\\]|\\.)*)","((?:[^"\\]|\\.)*)","((?:[^"\\]|\\.)*)"'
 )
 
-# Catalog (shopping) renderers, the ones whose preview link carries itemIds=: no simgad, the product
-# photo is a CSS background from encrypted-tbn*.gstatic.com (the first one; a later one is the logo)
-# and the product name sits in a .product-name span.
-_CATALOG_IMAGE = re.compile(r"background-image:url\((https://encrypted-tbn\d\.gstatic\.com/images\?q=tbn:[\w-]+)\)")
+# Catalog and shopping renderers (preview link with itemIds=): no simgad; the product photo comes
+# from encrypted-tbn*.gstatic.com, as a CSS background (the first one; a later one is the logo) or
+# an <img>. Catalog ones also name the product in a .product-name span.
+_CATALOG_IMAGE = re.compile(
+    r'(?:background-image:url\(|<img[^>]+src=")(https://encrypted-tbn\d\.gstatic\.com/(?:images|shopping)\?q=tbn:[\w-]+)'
+)
 _CATALOG_NAME = re.compile(r'class="[^"]*product-name[^"]*"><span[^>]*>(.*?)</span>')
 
 _YOUTUBE_ID = re.compile(r"(?:ytimg\.com/vi(?:_webp)?|youtube(?:-nocookie)?\.com/embed)/([\w-]{11})")
