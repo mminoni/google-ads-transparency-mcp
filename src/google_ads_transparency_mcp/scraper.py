@@ -842,7 +842,8 @@ class GoogleAdsTransparency:
         if "displayads" not in link:
             return link
         try:
-            resp = requests.post(link, timeout=10)
+            # Through the session, so a configured proxy covers this request too.
+            resp = self.session.post(link, timeout=10)
             txt = next(x for x in resp.text.split("CDATA[") if "googlevideo.com" in x)
             url = str(txt.split("]")[0]).encode("utf-8").decode("unicode_escape")
             return url.encode("utf-8").decode("unicode_escape")

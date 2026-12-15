@@ -192,6 +192,13 @@ With the variable unset the scraper tries, in order:
 3. **Tunnel** — a SOCKS relay at `127.0.0.1:1080`, if something is listening
    there.
 
+Every request the scraper makes goes through the chosen route: the cookie
+warm-up, the RPCs, and the creative previews and video lookups. An
+authenticated HTTPS proxy works too (`https://user:pass@host:port`); the URL is
+never logged. A proxy pinned by the variable is not treated as rotating, so the
+`min_interval` pacing still applies; pass `max_retries=1` to stop at the first
+block instead of backing off into it.
+
 Because an unset variable auto-detects, no MCP client registration needs to
 know about any of this, and nothing breaks when none of it is set up.
 
