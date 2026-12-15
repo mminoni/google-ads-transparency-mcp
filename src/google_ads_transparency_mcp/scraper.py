@@ -94,6 +94,8 @@ class AdsTransparencyBlocked(AdsTransparencyError):
 
 # Fresh connections tried when opening a new exit before giving up.
 NEW_EXIT_ATTEMPTS = 3
+# (connect, read) seconds. A dead proxy tunnel otherwise hangs ~50 s before its 504.
+REQUEST_TIMEOUT = (10, 30)
 
 
 class GoogleAdsTransparency:
@@ -210,7 +212,9 @@ class GoogleAdsTransparency:
         try:
             # Only the cookies matter, and the page weighs ~2.6 MB (10 s through a slow
             # proxy): read just its start, enough for the block check.
-            resp = self.session.get(BASE_URL, params={"region": self._region}, stream=True)
+            resp = self.session.get(
+                BASE_URL, params={"region": self._region}, stream=True, timeout=REQUEST_TIMEOUT
+            )
             head = next(resp.iter_content(4000), b"").decode("utf-8", "replace")
             resp.close()
         except requests.exceptions.RequestException as exc:
@@ -308,7 +312,8 @@ class GoogleAdsTransparency:
             self._throttle()
             try:
                 resp = self.session.post(
-                    f"{BASE_URL}{path}", params={"authuser": authuser}, data=data
+                    f"{BASE_URL}{path}", params={"authuser": authuser}, data=data,
+                    timeout=REQUEST_TIMEOUT,
                 )
             except requests.exceptions.RequestException as exc:
                 if self._route_is_rotating() and not last_attempt:
