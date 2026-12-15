@@ -90,6 +90,21 @@ def test_video_videoId_is_the_youtube_id():
     assert assets["headline"] == "La mejor velocidad"
 
 
+def test_catalog_renderer_yields_product_image_and_name():
+    # Real Razer catalog ad (2026-12, itemIds= preview): photo as a CSS background, then the logo.
+    body = (
+        r".ns-kybme-e-5{background:no-repeat center;background-image:url(https://encrypted-tbn2.gstatic.com"
+        r"/images?q=tbn:ANd9GcT_WdLPEst);}.ns-kybme-e-17{background-image:url(https://encrypted-tbn1.gstatic.com"
+        r"/images?q=tbn:ANd9GcRClEeC);}"
+        r'<div class="ns-kybme-e-11 product-name ellipsis"><span class="ns-kybme-e-12" dir="auto">'
+        r"Razer<br>Huntsman<br>V3 Pro…</span></div>"
+    )
+    assert parse(body) == {
+        "image_url": "https://encrypted-tbn2.gstatic.com/images?q=tbn:ANd9GcT_WdLPEst",
+        "headline": "Razer Huntsman V3 Pro…",
+    }
+
+
 def test_previews_go_through_the_preview_session():
     class Session:
         def __init__(self, body: str = ""):

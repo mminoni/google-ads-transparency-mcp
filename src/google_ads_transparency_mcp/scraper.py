@@ -50,6 +50,12 @@ _SEARCH_AD_COPY = re.compile(
     r'"361903925":\[(?:null,)*"((?:[^"\\]|\\.)*)","((?:[^"\\]|\\.)*)","((?:[^"\\]|\\.)*)"'
 )
 
+# Catalog (shopping) renderers, the ones whose preview link carries itemIds=: no simgad, the product
+# photo is a CSS background from encrypted-tbn*.gstatic.com (the first one; a later one is the logo)
+# and the product name sits in a .product-name span.
+_CATALOG_IMAGE = re.compile(r"background-image:url\((https://encrypted-tbn\d\.gstatic\.com/images\?q=tbn:[\w-]+)\)")
+_CATALOG_NAME = re.compile(r'class="[^"]*product-name[^"]*"><span[^>]*>(.*?)</span>')
+
 _VAST_MP4 = re.compile(r'<MediaFile[^>]*type="video/mp4"[^>]*>\s*<!\[CDATA\[(.*?)\]\]>')
 _VAST_CLICK = re.compile(r"<ClickThrough[^>]*>\s*<!\[CDATA\[(.*?)\]\]>")
 
@@ -863,6 +869,13 @@ class GoogleAdsTransparency:
         image = re.search(r"simgad/(\d+)", text)
         if image:
             assets["simgad_id"] = image.group(1)
+        else:
+            product = _CATALOG_IMAGE.search(text)
+            if product:
+                assets["image_url"] = product.group(1)
+                name = _CATALOG_NAME.search(text)
+                if name and "headline" not in assets:
+                    assets["headline"] = html.unescape(re.sub(r"<br\s*/?>", " ", name.group(1))).strip()
 
         wanted = {"video_id", "headline", "description", "body", "button_label"}
         # Newer video renderers name the YouTube id `video_videoId`.
