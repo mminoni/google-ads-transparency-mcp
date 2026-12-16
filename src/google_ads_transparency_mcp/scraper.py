@@ -56,6 +56,8 @@ _SEARCH_AD_COPY = re.compile(
 _CATALOG_IMAGE = re.compile(
     r'(?:background-image:url\(|<img[^>]+src=")(https://encrypted-tbn\d\.gstatic\.com/(?:images|shopping)\?q=tbn:[\w-]+)'
 )
+# Shopping previews that only carry the photo in their JSON data, escaped: shopping?q\u003dtbn:…
+_SHOPPING_DATA = re.compile(r"(https://encrypted-tbn\d\.gstatic\.com/shopping)\?q\\*u003dtbn:([\w-]+)")
 _CATALOG_NAME = re.compile(r'class="[^"]*product-name[^"]*"><span[^>]*>(.*?)</span>')
 
 _YOUTUBE_ID = re.compile(r"(?:ytimg\.com/vi(?:_webp)?|youtube(?:-nocookie)?\.com/embed)/([\w-]{11})")
@@ -886,8 +888,9 @@ class GoogleAdsTransparency:
             assets["simgad_id"] = image.group(1)
         else:
             product = _CATALOG_IMAGE.search(text)
-            if product:
-                assets["image_url"] = product.group(1)
+            data = _SHOPPING_DATA.search(text)
+            if product or data:
+                assets["image_url"] = product.group(1) if product else f"{data.group(1)}?q=tbn:{data.group(2)}"
                 name = _CATALOG_NAME.search(text)
                 if name and "headline" not in assets:
                     assets["headline"] = html.unescape(re.sub(r"<br\s*/?>", " ", name.group(1))).strip()

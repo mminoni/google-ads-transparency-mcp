@@ -122,6 +122,12 @@ def test_shopping_renderer_yields_the_product_photo():
     assert parse(body) == {"image_url": "https://encrypted-tbn1.gstatic.com/shopping?q=tbn:ANd9GcTLux"}
 
 
+def test_shopping_photo_only_in_the_escaped_data():
+    # Real Mercado Libre shopping ad (2026-12): no <img>, the photo only in the JSON data.
+    body = r'[\\u0022https://encrypted-tbn0.gstatic.com/shopping?q\\u003dtbn:ANd9GcRdzJ0\\u0022]'
+    assert parse(body) == {"image_url": "https://encrypted-tbn0.gstatic.com/shopping?q=tbn:ANd9GcRdzJ0"}
+
+
 def test_previews_go_through_the_preview_session():
     class Session:
         def __init__(self, body: str = ""):
